@@ -64,7 +64,7 @@ Every visual frame rendered by the browser (~16.66 ms) executes a multi-step syn
    The Matter.js physics engine steps forward (`Matter.Engine.update(16.66ms)`), resolving collisions and constraints. Custom canvas draw routines then render sensor beams, chassis grids, and active gripper links on top of the physical bodies.
 
 ## Background
-This project replaces the aging [C/C++ Robot Simulator v.130715](https://krumonrobot.blogspot.com/). 
+This project replaces the [C/C++ Robot Simulator v.130715](https://krumonrobot.blogspot.com/). 
 
 The legacy software, built on .NET Framework 3.5, suffered from critical architectural flaws:
 * **Frame-Dependent Physics:** The old simulator tied physical execution to the rendering frame rate. If the computer was under heavy load or the simulator window was minimized, the simulation would yield unstable, non-deterministic results (glitches).
