@@ -2,8 +2,6 @@
 
 ![Software-Preview.png](https://github.com/user-attachments/assets/9a1e58c7-ba00-45ac-ad17-7c09a427d040)
 
-**Note: The most stable build is v0.7.5**
-
 **VAVR-Robot-SE** is a cycle-accurate, browser-based robotics simulator that bridges low-level ATmega328P microcontroller firmware execution with real-time 2D rigid-body kinematics and physics.
 
 ## Architecture
