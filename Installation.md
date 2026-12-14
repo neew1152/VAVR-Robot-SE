@@ -43,6 +43,11 @@ html, body, #root {
   height: 100%;
   margin: 0;
 }
+
+.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(168, 162, 158, 0.3); border-radius: 3px; }
+.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(168, 162, 158, 0.5); }
 ```
 
 Replace `src/App.jsx` with my GitHub version.
