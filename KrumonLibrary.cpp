@@ -1,5 +1,5 @@
 #define Binary_h  
-#include <Arduino.h>
+// #include <Arduino.h>
 #include <stdarg.h>
 
 #define KRUMON_MOTOR_L_PWM 9
