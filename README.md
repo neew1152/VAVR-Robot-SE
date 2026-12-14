@@ -8,7 +8,7 @@ The legacy software, built on .NET Framework 3.5, suffered from critical archite
 * **Frame-Dependent Physics:** The old simulator tied physical execution to the rendering frame rate. If the computer was under heavy load or the simulator window was minimized, the simulation would yield unstable, non-deterministic results (glitches).
 * **Memory Leaks:** The legacy .NET infrastructure was prone to random memory leaks, causing complex code to fail or crash the software silently.
 
-Tester: [alyachan000](https://github.com/alyachan000/robotics_2026/tree/master/flawless%20simulator)
+Tester: [alyachan000](https://github.com/alyachan000/robotics_2026)
 
 ## Architecture
 
