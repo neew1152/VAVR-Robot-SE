@@ -1,3 +1,21 @@
+## 2026-12-16 — Editor Tab Renaming & Modern Dark IDE UI Overhaul
+
+### Summary
+Added inline sketch tab renaming in the code editor and redesigned the simulator workspace into a cohesive, modern dark-themed IDE interface.
+
+### Completed Changes
+- **Inline Editor Tab Renaming:**
+  - Double-click any sketch tab (or click the hover pencil icon) to rename files inline.
+  - Supports `Enter` and `Blur` to save, `Escape` to cancel, automatic `.ino` extension fallback when no extension is typed, filename sanitization, and automatic collision numbering for duplicate tab names.
+  - Renamed tab filenames persist automatically in `localStorage` and `.zip` project exports.
+- **Modern Dark IDE Theme:**
+  - Unified workspace surfaces around a deep `zinc-950` / `zinc-900` dark palette with subtle borders, glowing active pin indicators, and indigo accent highlights.
+  - Redesigned the top toolbar with brand identity, live simulation status badge (`Running` / `Idle`), and tactile action buttons.
+  - Upgraded Hardware, Environment, and Odometry configuration panels with structured cards, color-coded peripheral badges, styled form inputs, telemetry readout tiles, and quick console clear actions.
+  - Locked Monaco Editor to `vs-dark` with refined typography, padding, and active-line highlighting.
+
+---
+
 ## 2026-12-16 — Surface & Object Target Modes for Optical Sensors
 
 ### Summary
@@ -12,7 +30,3 @@ Added a configurable `measureMode` (`surface` / `object`) for **IR LED** and **R
   - `surface` mode draws a downward radial LED spot glow (IR) or border highlight (RGB) directly at the sensor mount.
   - `object` mode draws a directional forward beam (IR) or dashed range indicator (RGB) that clips on physical objects.
 - **Persistence:** `measureMode` is preserved across `localStorage`, workspace JSON imports/exports, and `.zip` project archives.
-
-### Next Steps
-- [ ] Add a configurable **Range** input for `object` mode on IR LED and RGB sensors.
-- [ ] Support ambient/background noise or distance attenuation for `object` mode reflectance.
