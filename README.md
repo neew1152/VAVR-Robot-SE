@@ -4,7 +4,7 @@
 
 This project replaces the [C/C++ Robot Simulator v.130715](https://krumonrobot.blogspot.com/). 
  
-Tester: [alyachan000](https://github.com/alyachan000/robotics_2026)
+Contributor & Tester: [alyachan000](https://github.com/alyachan000/robotics_2026)
 
 ## Architecture
 
