@@ -1,3 +1,19 @@
+## 2026-12-16 — Dedicated `WorkspaceUI.jsx` Extraction
+
+### Summary
+Extracted all React UI presentation components, layout split-resizers, inline tab-renaming UI state, and dark theme styling constants into a single `src/WorkspaceUI.jsx` file to keep `src/App.jsx` lean and focused on simulation logic.
+
+### Completed Changes
+- **Single-File UI Module (`src/WorkspaceUI.jsx`):**
+  - Moved UI primitives (`Resizer`, `NumberInput`, `ColorSwatch`, `ItemCard`), `TopToolbar`, `EditorPane`, `ConsolePane`, `ViewportPane`, and `Hardware` / `Environment` / `Odometry` configuration panels out of `App.jsx`.
+  - Encapsulated pure UI layout state (`leftWidth`, `editorHeight`, `canvasHeight`, `dragCursor`, `activeTab`, and inline tab-rename input state) inside `WorkspaceUI.jsx`, including safe `Escape` cancellation without triggering blur commits.
+  - Exported shared `getMeasureMode` and `sanitizeTabFileName` helpers cleanly with zero circular dependencies.
+- **Streamlined Controller (`src/App.jsx`):**
+  - Removed all JSX layout markup, `@monaco-editor/react`, and `lucide-react` imports from `App.jsx`.
+  - Preserved direct DOM ref wiring (`uiRefs`, `sceneRef`, `runtimeLogRef`, `uartConsoleRef`) so 60 FPS Matter.js and AVR8js updates run without React re-render overhead.
+
+---
+
 ## 2026-12-16 — Editor Tab Renaming & Modern Dark IDE UI Overhaul
 
 ### Summary
