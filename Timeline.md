@@ -1,4 +1,4 @@
-# Day 00 | 2025 | Inspiration
+# 2025 | neew1152
 
 ## User
 Here is the reason this project came out.
@@ -26,7 +26,7 @@ Here is the reason this project came out.
 *   **The Cause:** Older .NET applications required developers to manually release "unmanaged resources" (like UI graphic handles or C++ bindings). If the developer forgot to clear the memory properly every time you pressed "RESET" or ran a new code, the memory would slowly fill up.
 *   **The Result:** The computer runs out of RAM, causing the simulator to crash, freeze, or drop processes without warning.
 
-# Day 01 | 2026-04-27
+# 2026-04-27 | neew1152
 
 ## Model
 
@@ -112,7 +112,7 @@ DOMPurify: Prototype Pollution to XSS Bypass via CUSTOM_ELEMENT_HANDLING Fallbac
 
 > VAVR-Robot-SE-STABLE-v0.1.0.jsx
 
-# Day 02 | 2026-04-28
+# 2026-04-28 | neew1152
 
 ```powershell
 npm install avr8js
@@ -669,7 +669,7 @@ If you clicked RUN three times while it was thinking, it sent three separate req
 
 > VAVR-Robot-SE-STABLE-v0.4.0.jsx
 
-# Day 03 | 2026-04-29
+# 2026-04-29 | neew1152
 
 ## User
 4 pixels per frame it's lag. When we write PID and compare it to if-else, the difference is usually not very noticeable. Can you make it smoother?
@@ -944,7 +944,7 @@ To fix this, I have completely rewritten the CSS classes to use Tailwind's dynam
 
 > VAVR-Robot-SE-STABLE-v0.4.7.jsx
 
-# Day 04 | 2026-04-30
+# 2026-04-30 | neew1152
 
 ## User
 Can we make it like a 3D video game, where we can choose where to put each components to the robot and which components to use or not?
@@ -1041,7 +1041,7 @@ I have completely redesigned the component dimensions and the default mount poin
 3. **The Sonar:** Perfectly proportioned at `10x24`, mimicking the real wide rectangular PCB of an HC-SR04, and mounted right on the front bumper.
 4. **The Blueprint Grid:** Updated to seamlessly match the new chassis size.
 
-# Day 05 | 2026-05-01
+# 2026-05-01 | neew1152
 
 ## User
 We should be able to customize the size of the robot.
@@ -1299,7 +1299,7 @@ Right now, you understand everything first.
 
 > You've reached your rate limit. Please try again later. Learn more
 
-# Day 06 | 2026-05-03
+# 2026-05-03 | neew1152
 
 ## Model
 
@@ -1320,7 +1320,7 @@ Based on the `App.jsx` provided, here is our exact progress:
     *   *Servos & IMU:* ❌ UI is there, hardware logic is pending.
 *   **Phase 5 (Polish & Edge cases): 🟡 In Progress.** You already have config exporting/importing, hardware resets, and telemetry UI.
 
-# Day 07 | 2026-05-04
+# 2026-05-04 | neew1152
 
 ## User
 Pixel Reading & IR Sensors & Remove every default world objects
@@ -1935,7 +1935,7 @@ The robot isn't working.
 
 > You've reached your rate limit. Please try again later. Learn more
 
-# Day 08 | 2026-05-06
+# 2026-05-06 | neew1152
 
 > Rollback to Ln 1762
 
@@ -2218,7 +2218,7 @@ Understood completely. If trying to decouple the physics from `requestAnimationF
 
 Since the core simulation loop is off-limits and the LCD/OLED displays are remaining as aesthetic UI elements, we have a stable foundation. 
 
-# Day 09 | 2026-05-07
+# 2026-05-07 | neew1152
 
 ## User
 Make a beep
@@ -2270,7 +2270,7 @@ After enabling, the message is sent to `SYSTEM CONSOLE`, and restricting the use
 
 > You've reached your rate limit. Please try again later. Learn more
 
-# Day 10 | 2026-05-08
+# 2026-05-08 | neew1152
 
 ## Model
 Here is what I implemented to enforce the `krumon v.130715` hardware rules:
@@ -2539,15 +2539,11 @@ Here is what this update brings:
 
 ---
 
+# 2026-12-16 | alyachan000
 
+## Surface & Object Target Modes for Optical Sensors
 
-## 2026-12-16
-### Surface & Object Target Modes for Optical Sensors - alyachan000
-
-### Summary
 Added a configurable `measureMode` (`surface` / `object`) for **IR LED** and **RGB** sensors so users can cleanly separate downward floor sensing from forward-facing object detection.
-
-### Completed Changes
 - **Hardware Configuration UI:** Added a **Target** (`Surface` / `Object`) selector to both `ir_led_sensor` and `rgb_sensor` peripheral cards, defaulting to `surface`.
 - **Sensor Sampling Separation:**
   - `surface` mode samples environment map pixels directly beneath `(offsetX, offsetY)` and ignores rigid bodies.
@@ -2556,14 +2552,10 @@ Added a configurable `measureMode` (`surface` / `object`) for **IR LED** and **R
   - `surface` mode draws a downward radial LED spot glow (IR) or border highlight (RGB) directly at the sensor mount.
   - `object` mode draws a directional forward beam (IR) or dashed range indicator (RGB) that clips on physical objects.
 - **Persistence:** `measureMode` is preserved across `localStorage`, workspace JSON imports/exports, and `.zip` project archives.
----
-## 2026-12-16 
-### Editor Tab Renaming & Modern Dark IDE UI Overhaul - alyachan000
 
-### Summary
+## Editor Tab Renaming & Modern Dark IDE UI Overhaul
+
 Added inline sketch tab renaming in the code editor and redesigned the simulator workspace into a cohesive, modern dark-themed IDE interface.
-
-### Completed Changes
 - **Inline Editor Tab Renaming:**
   - Double-click any sketch tab (or click the hover pencil icon) to rename files inline.
   - Supports `Enter` and `Blur` to save, `Escape` to cancel, automatic `.ino` extension fallback when no extension is typed, filename sanitization, and automatic collision numbering for duplicate tab names.
@@ -2574,15 +2566,9 @@ Added inline sketch tab renaming in the code editor and redesigned the simulator
   - Upgraded Hardware, Environment, and Odometry configuration panels with structured cards, color-coded peripheral badges, styled form inputs, telemetry readout tiles, and quick console clear actions.
   - Locked Monaco Editor to `vs-dark` with refined typography, padding, and active-line highlighting.
 
----
+## Dedicated `WorkspaceUI.jsx` Extraction
 
-## 2026-12-16 
-### Dedicated `WorkspaceUI.jsx` Extraction - alyachan000
-
-### Summary
 Extracted all React UI presentation components, layout split-resizers, inline tab-renaming UI state, and dark theme styling constants into a single `src/WorkspaceUI.jsx` file to keep `src/App.jsx` lean and focused on simulation logic.
-
-### Completed Changes
 - **Single-File UI Module (`src/WorkspaceUI.jsx`):**
   - Moved UI primitives (`Resizer`, `NumberInput`, `ColorSwatch`, `ItemCard`), `TopToolbar`, `EditorPane`, `ConsolePane`, `ViewportPane`, and `Hardware` / `Environment` / `Odometry` configuration panels out of `App.jsx`.
   - Encapsulated pure UI layout state (`leftWidth`, `editorHeight`, `canvasHeight`, `dragCursor`, `activeTab`, and inline tab-rename input state) inside `WorkspaceUI.jsx`, including safe `Escape` cancellation without triggering blur commits.
@@ -2590,4 +2576,3 @@ Extracted all React UI presentation components, layout split-resizers, inline ta
 - **Streamlined Controller (`src/App.jsx`):**
   - Removed all JSX layout markup, `@monaco-editor/react`, and `lucide-react` imports from `App.jsx`.
   - Preserved direct DOM ref wiring (`uiRefs`, `sceneRef`, `runtimeLogRef`, `uartConsoleRef`) so 60 FPS Matter.js and AVR8js updates run without React re-render overhead.
-
