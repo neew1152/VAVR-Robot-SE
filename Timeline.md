@@ -2541,7 +2541,7 @@ Here is what this update brings:
 
 # 2026-12-16 | alyachan000
 
-## Surface & Object Target Modes for Optical Sensors
+### Surface & Object Target Modes for Optical Sensors
 
 Added a configurable `measureMode` (`surface` / `object`) for **IR LED** and **RGB** sensors so users can cleanly separate downward floor sensing from forward-facing object detection.
 - **Hardware Configuration UI:** Added a **Target** (`Surface` / `Object`) selector to both `ir_led_sensor` and `rgb_sensor` peripheral cards, defaulting to `surface`.
@@ -2553,7 +2553,7 @@ Added a configurable `measureMode` (`surface` / `object`) for **IR LED** and **R
   - `object` mode draws a directional forward beam (IR) or dashed range indicator (RGB) that clips on physical objects.
 - **Persistence:** `measureMode` is preserved across `localStorage`, workspace JSON imports/exports, and `.zip` project archives.
 
-## Editor Tab Renaming & Modern Dark IDE UI Overhaul
+### Editor Tab Renaming & Modern Dark IDE UI Overhaul
 
 Added inline sketch tab renaming in the code editor and redesigned the simulator workspace into a cohesive, modern dark-themed IDE interface.
 - **Inline Editor Tab Renaming:**
@@ -2566,7 +2566,7 @@ Added inline sketch tab renaming in the code editor and redesigned the simulator
   - Upgraded Hardware, Environment, and Odometry configuration panels with structured cards, color-coded peripheral badges, styled form inputs, telemetry readout tiles, and quick console clear actions.
   - Locked Monaco Editor to `vs-dark` with refined typography, padding, and active-line highlighting.
 
-## Dedicated `WorkspaceUI.jsx` Extraction
+### Dedicated `WorkspaceUI.jsx` Extraction
 
 Extracted all React UI presentation components, layout split-resizers, inline tab-renaming UI state, and dark theme styling constants into a single `src/WorkspaceUI.jsx` file to keep `src/App.jsx` lean and focused on simulation logic.
 - **Single-File UI Module (`src/WorkspaceUI.jsx`):**
