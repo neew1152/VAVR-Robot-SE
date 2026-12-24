@@ -127,7 +127,7 @@ function runArduinoCli(args, { timeout = 60000, signal } = {}) {
     let killTimer = null;
 
     const child = execFile(
-      'ARDUINO_CLI',
+      ARDUINO_CLI,
       args,
       {
         timeout,
