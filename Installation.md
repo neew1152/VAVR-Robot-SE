@@ -1,63 +1,48 @@
-### Infrastructure
+# Installation
 
-> https://nodejs.org/en/download
-> 
-> https://downloads.arduino.cc/arduino-cli/arduino-cli_latest_Windows_64bit.msi
+## Option 1: For Users (Pre-Built Release)
+1. Download the latest portable `.zip` from **GitHub Releases**.
+2. Extract the folder anywhere on your PC.
+3. Double-click `start.bat` to launch VAVR-Robot-SE.
 
+---
+
+## Option 2: For Developers (From Source)
+
+### Prerequisites
+- [Node.js](https://nodejs.org/) (v18+ recommended)
+- [Arduino CLI](https://arduino.github.io/arduino-cli/latest/installation/) *(required for local compilation)*
+
+### 1. Install AVR Core (One-Time Setup)
 ```powershell
-npm create vite@latest VAVR-Robot-SE -- --template react
-cd VAVR-Robot-SE
-npm install
-npm install -D @tailwindcss/vite
-npm install @monaco-editor/react avr8js jszip lucide-react matter-js react-resizable-panels
-
 arduino-cli core update-index
 arduino-cli core install arduino:avr
-mkdir arduino-compiler-server
-cd arduino-compiler-server
-npm init -y
-npm install express cors uuid
 ```
 
-### Configuration
-
-Replace `vite.config.js` with:
-```javascript
-import { defineConfig } from 'vite'
-import react from '@vitejs/plugin-react'
-import tailwindcss from '@tailwindcss/vite'
-
-export default defineConfig({
-  plugins:[
-    react(),
-    tailwindcss(),
-  ],
-})
-```
-
-Replace `src/index.css` with:
-```css
-@import "tailwindcss";
-
-html, body, #root {
-  height: 100%;
-  margin: 0;
-}
-
-.custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
-.custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-.custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(168, 162, 158, 0.3); border-radius: 3px; }
-.custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(168, 162, 158, 0.5); }
-```
-
-Replace `src/App.jsx` with my GitHub version.
-
-Make `arduino-compiler-server/server.js` match my GitHub version.
-
+### 2. Clone & Install Dependencies
 ```powershell
+git clone https://github.com/neew1152/VAVR-Robot-SE.git
 cd VAVR-Robot-SE
-npm run dev
 
-cd VAVR-Robot-SE/arduino-compiler-server
-node server.js
+# Frontend dependencies
+npm install
+
+# Compiler server dependencies
+cd server
+npm install
+cd ..
+```
+
+### 3. Run Locally
+Double-click `start.bat` — **or** run manually in two terminals:
+
+**Terminal 1 (Frontend):**
+```powershell
+npm run dev
+```
+
+**Terminal 2 (Arduino Compiler Server):**
+```powershell
+cd server
+node Server.js
 ```
