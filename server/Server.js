@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const fs = require('fs').promises;
+const fsSync = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
@@ -111,6 +112,9 @@ function buildCompileArgs(paths) {
   ];
 }
 
+const PORTABLE_CLI = path.join(__dirname, '..', 'runtime', 'arduino', 'arduino-cli.exe');
+const ARDUINO_CLI = fsSync.existsSync(PORTABLE_CLI) ? PORTABLE_CLI : 'arduino-cli';
+
 function runArduinoCli(args, { timeout = 60000, signal } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -123,7 +127,7 @@ function runArduinoCli(args, { timeout = 60000, signal } = {}) {
     let killTimer = null;
 
     const child = execFile(
-      'arduino-cli',
+      'ARDUINO_CLI',
       args,
       {
         timeout,
@@ -379,6 +383,11 @@ app.use((err, req, res, next) => {
   return next(err);
 });
 
+const DIST_DIR = path.join(__dirname, '..', 'dist');
+if (fsSync.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+}
+
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
 const PORT = Number(process.env.PORT) || 8080;
@@ -390,7 +399,18 @@ async function init() {
 
   const server = app.listen(PORT, () => {
     console.log(`Arduino Compiler Server on http://localhost:${PORT}`);
+    if (process.env.PORTABLE === '1' && process.platform === 'win32') {
+      execFile('cmd', ['/c', 'start', '', `http://localhost:${PORT}`], { windowsHide: true }, () => {});
+    }
     warmUpDefaultBoard().catch(err => console.warn('Warmup error:', err));
+  });
+
+  server.on('error', err => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${PORT} is already in use. Close the other VAVR-Robot-SE window and try again.`);
+      process.exit(1);
+    }
+    throw err;
   });
 
   const shutdown = () => {
