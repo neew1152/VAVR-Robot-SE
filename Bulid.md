@@ -1,12 +1,3 @@
-# Installation
-
-## Option 1: For Users (Pre-Built Release)
-1. Download the latest portable `.zip` from **GitHub Releases**.
-2. Extract the folder anywhere on your PC.
-3. Double-click `start.bat` to launch VAVR-Robot-SE.
-
----
-
 ## Option 2: For Developers (From Source)
 
 ### Prerequisites
