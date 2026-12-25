@@ -2610,3 +2610,17 @@ Packaged a zero-install offline Windows release under gitignored `build/` and mo
   - Switched compression to Windows built-in `tar.exe` for faster, lower-overhead `.zip` packaging (`~206.8 MB`).
   - Replaced `Installation.md` with clear sections for **Portable Release Users**, **Developer Setup**, and **Maintainer Portable Build Steps**.
   - Tagged `v1.0.8` at `c74084d` and shipped the portable archive via GitHub Releases (`gh release create`).
+
+### Decoupled `src/Extensions/` Architecture & Built-In Fallback UI
+
+Refactored the frontend so `App.jsx` dynamically loads optional `.jsx` extensions from `src/Extensions/` and falls back to a concise built-in UI if extensions are removed or fail.
+
+- **Self-Contained Core & Fallback UI (`src/App.jsx`):**
+  - Moved `getMeasureMode` and `sanitizeTabFileName` back into `App.jsx` to eliminate static imports on external UI files.
+  - Added a compact built-in `BasicFallbackUI` supporting all essential features (sketch tabs, inline renaming, compile/upload/stop/reset, `.zip` and `.json` I/O, map import/clear, hardware/arena/odometry controls, and split-pane resizing) when no UI extension is active.
+- **Dynamic Extension Loader (`src/Extensions/*.jsx`):**
+  - Replaced static UI imports with lazy glob discovery (`import.meta.glob('./Extensions/**/*.jsx')`), migrating the modern dark IDE theme into `src/Extensions/UI-Extension.jsx`.
+  - Added support for both full workspace UI replacements (`extensionType = 'ui'`, default) and modular add-on widgets (`extensionType = 'overlay'`).
+- **Fault Isolation & Auto-Discard:**
+  - Wrapped dynamic `import()` calls in per-file `try / catch` blocks to discard extensions with missing exports or load-time errors while logging warnings to the `Output` console.
+  - Added per-extension `ExtensionBoundary` error boundaries to catch runtime React render crashes, automatically discarding the failing extension, restoring `BasicFallbackUI` (or the next valid UI extension), and cleanly re-binding the Matter.js `sceneRef` viewport.
