@@ -7,14 +7,9 @@ import {
   AVRUSART, usart0Config, AVRIOPort, portBConfig, portCConfig, portDConfig, PinState
 } from 'avr8js';
 
-// Optional UI Extension discovery: deleting UI-Extension.jsx causes zero build/runtime errors
-const extensionModules = import.meta.glob(['./UI-Extension.{jsx,js}', './UI_Extension.{jsx,js}'], { eager: true });
-const OptionalUIExtension =
-  extensionModules['./UI-Extension.jsx']?.default ||
-  extensionModules['./UI-Extension.js']?.default ||
-  extensionModules['./UI_Extension.jsx']?.default ||
-  extensionModules['./UI_Extension.js']?.default ||
-  null;
+// Lazy dynamic discovery: supports any .jsx file in src/Extensions/ without static import coupling
+const extensionLoaders = import.meta.glob('./Extensions/**/*.jsx');
+const extensionEntries = Object.entries(extensionLoaders).sort(([a], [b]) => a.localeCompare(b));
 
 // ==========================================
 // 1. CONSTANTS & DEFAULTS
@@ -93,8 +88,25 @@ const DEFAULT_WORKSPACE_CONFIG = {
 const defaultSourceCode = `void setup() {\n\n}\n\nvoid loop() {\n\n}`;
 
 // ==========================================
-// 2. CONCISE FALLBACK UI (USED IF EXTENSION IS DELETED)
+// 2. EXTENSION ISOLATION & CONCISE FALLBACK UI
 // ==========================================
+
+class ExtensionBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err) {
+    console.warn(`[Extensions] Discarded "${this.props.extName}" after render error:`, err);
+    this.props.onDiscard?.(this.props.extId, this.props.extName, err);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 const B_INP = 'bg-transparent border-b border-stone-400 dark:border-stone-600 outline-none text-[11px] text-center px-0.5';
 const B_BTN = 'px-2 py-0.5 rounded border border-stone-300 dark:border-stone-700 hover:bg-stone-200 dark:hover:bg-stone-800 disabled:opacity-40';
@@ -386,13 +398,6 @@ function BasicFallbackUI(props) {
       </main>
     </div>
   );
-}
-
-class UIErrorBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { failed: false }; }
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(err) { console.warn('UI-Extension failed; falling back to Basic UI:', err); this.props.onFallback?.(); }
-  render() { return this.state.failed ? this.props.fallback : this.props.children; }
 }
 
 // ==========================================
@@ -988,6 +993,11 @@ const CROSS_COMPILER_ENDPOINT = window.__COMPILER_ENDPOINT__ || 'http://localhos
 function App() {
   const initialWorkspaceConfig = getWorkspaceConfig();
 
+  // Dynamic extension state
+  const [extensions, setExtensions] = useState([]);
+  const [discardedIds, setDiscardedIds] = useState(() => new Set());
+  const [extensionsReady, setExtensionsReady] = useState(extensionEntries.length === 0);
+
   const [tabs, setTabs] = useState(() => {
     try {
       const saved = safeStorageGet('editor-tabs');
@@ -1006,7 +1016,6 @@ function App() {
   const [hardwareConfig, setHardwareConfig] = useState(initialWorkspaceConfig.hardwareConfig || DEFAULT_WORKSPACE_CONFIG.hardwareConfig);
   const [sceneEntities, setSceneEntities] = useState(initialWorkspaceConfig.sceneEntities || DEFAULT_WORKSPACE_CONFIG.sceneEntities);
   const [isRunning, setIsRunning] = useState(false);
-  const [uiFallbackTick, setUiFallbackTick] = useState(0);
 
   const [poseInputs, setPoseInputs] = useState(() =>
     formatPoseInputs(initialWorkspaceConfig.originX, initialWorkspaceConfig.originY, initialWorkspaceConfig.originYaw)
@@ -1040,6 +1049,63 @@ function App() {
 
   const uiRefs = useRef({ hud: { portb: null, x: null, y: null, yaw: null }, pins: {}, arena: {} });
   const [environmentMap, setEnvironmentMap] = useState(() => safeStorageGet('environment-map-cache') || null);
+
+  // Load all .jsx extensions from src/Extensions/, discarding any that fail
+  useEffect(() => {
+    if (extensionEntries.length === 0) return;
+    let cancelled = false;
+
+    (async () => {
+      const validExtensions = [];
+      const loadLogs = [];
+
+      await Promise.all(
+        extensionEntries.map(async ([path, loader]) => {
+          const shortName = path.replace('./Extensions/', '');
+          try {
+            const mod = await loader();
+            const Component = mod?.default ?? mod?.Extension;
+            if (typeof Component !== 'function') {
+              throw new Error('No valid React component export found.');
+            }
+            const rawType = mod?.extensionType ?? Component.extensionType ?? 'ui';
+            const type = rawType === 'overlay' || rawType === 'plugin' ? 'overlay' : 'ui';
+            validExtensions.push({ id: path, name: shortName, type, Component });
+          } catch (err) {
+            console.warn(`[Extensions] Failed to load "${path}" — discarding:`, err);
+            loadLogs.push(`> Warning: Discarded extension "${shortName}" (${err?.message || 'load error'}).`);
+          }
+        })
+      );
+
+      if (cancelled) return;
+      validExtensions.sort((a, b) => a.id.localeCompare(b.id));
+      setExtensions(validExtensions);
+      if (loadLogs.length > 0) {
+        setRuntimeLogs(prev => [...prev, ...loadLogs]);
+      }
+      setExtensionsReady(true);
+    })();
+
+    return () => { cancelled = true; };
+  }, []);
+
+  const discardExtensionAtRuntime = useCallback((extId, extName, err) => {
+    setDiscardedIds(prev => {
+      if (prev.has(extId)) return prev;
+      const next = new Set(prev);
+      next.add(extId);
+      return next;
+    });
+    setRuntimeLogs(prev => [
+      ...prev,
+      `> Warning: Discarded extension "${extName}" after runtime error (${err?.message || 'render failure'}).`
+    ]);
+  }, []);
+
+  const activeUIExtension = extensions.find(ext => ext.type === 'ui' && !discardedIds.has(ext.id)) || null;
+  const activeOverlays = extensions.filter(ext => ext.type === 'overlay' && !discardedIds.has(ext.id));
+  const activeLayoutKey = activeUIExtension ? activeUIExtension.id : 'fallback';
 
   const renameTab = useCallback((tabId, rawValue) => {
     setTabs(prev => {
@@ -1480,7 +1546,7 @@ function App() {
   useEffect(() => { if (engineRef.current) rebuildScenePhysics(sceneEntities); }, [sceneEntities, rebuildScenePhysics]);
 
   useEffect(() => {
-    if (!sceneRef.current) return;
+    if (!extensionsReady || !sceneRef.current) return;
     sceneRef.current.querySelectorAll('canvas').forEach(c => c.remove());
 
     const engine = Matter.Engine.create({ positionIterations: 16, velocityIterations: 16 });
@@ -1511,8 +1577,8 @@ function App() {
     render.mouse = mouse;
     Matter.World.add(engine.world, [mouseConstraint, ...walls]);
 
-    rebuildKinematicChain(initConf.hardwareConfig, initConf.originX, initConf.originY, initConf.originYaw);
-    rebuildScenePhysics(initConf.sceneEntities);
+    rebuildKinematicChain(hardwareConfigRef.current, initConf.originX, initConf.originY, initConf.originYaw);
+    rebuildScenePhysics(sceneEntitiesRef.current);
 
     const handleEndDrag = (event) => {
       const draggedBody = event?.body;
@@ -1626,7 +1692,7 @@ function App() {
       engineRef.current = null;
     };
   }, [
-    uiFallbackTick, rebuildKinematicChain, rebuildScenePhysics,
+    extensionsReady, activeLayoutKey, rebuildKinematicChain, rebuildScenePhysics,
     updateEnvironmentPixelMap, cancelPendingCompilation, cancelPendingEnvironmentImage, applyRobotPose
   ]);
 
@@ -2121,6 +2187,10 @@ function App() {
     }
   };
 
+  if (!extensionsReady) {
+    return <div className="h-screen w-screen bg-stone-50 dark:bg-zinc-950" />;
+  }
+
   const uiProps = {
     isRunning,
     onUpload: flashAndExecute,
@@ -2161,13 +2231,34 @@ function App() {
     uiRefs
   };
 
-  const fallbackElement = <BasicFallbackUI {...uiProps} />;
-  if (!OptionalUIExtension) return fallbackElement;
+  const ActiveUIComponent = activeUIExtension?.Component || null;
 
   return (
-    <UIErrorBoundary fallback={fallbackElement} onFallback={() => setUiFallbackTick(n => n + 1)}>
-      <OptionalUIExtension {...uiProps} />
-    </UIErrorBoundary>
+    <>
+      {ActiveUIComponent ? (
+        <ExtensionBoundary
+          key={activeUIExtension.id}
+          extId={activeUIExtension.id}
+          extName={activeUIExtension.name}
+          onDiscard={discardExtensionAtRuntime}
+        >
+          <ActiveUIComponent {...uiProps} />
+        </ExtensionBoundary>
+      ) : (
+        <BasicFallbackUI {...uiProps} />
+      )}
+
+      {activeOverlays.map(({ id, name, Component: OverlayComponent }) => (
+        <ExtensionBoundary
+          key={id}
+          extId={id}
+          extName={name}
+          onDiscard={discardExtensionAtRuntime}
+        >
+          <OverlayComponent {...uiProps} />
+        </ExtensionBoundary>
+      ))}
+    </>
   );
 }
 
