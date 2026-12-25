@@ -5,7 +5,7 @@ import {
   CPU, avrInstruction, AVRTimer, timer0Config, timer1Config, timer2Config,
   AVRUSART, usart0Config, AVRIOPort, portBConfig, portCConfig, portDConfig, PinState
 } from 'avr8js';
-import WorkspaceUI, { getMeasureMode, sanitizeTabFileName } from './WorkspaceUI';
+import UI_Extension, { getMeasureMode, sanitizeTabFileName } from './UI_Extension';
 
 // ==========================================
 // 1. CONSTANTS & DEFAULTS
@@ -2543,7 +2543,7 @@ function App() {
   };
 
   return (
-    <WorkspaceUI
+    <UI_Extension
       isRunning={isRunning}
       onUpload={flashAndExecute}
       onStop={() => stopSimulation()}

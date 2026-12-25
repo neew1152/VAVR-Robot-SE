@@ -789,7 +789,7 @@ const ViewportPane = ({ heightPercent, sceneRef, environmentMap, onImportMap, on
 // 5. MAIN WORKSPACE UI LAYOUT
 // ==========================================
 
-function WorkspaceUI({
+function UI_Extension({
   isRunning,
   onUpload,
   onStop,
@@ -976,4 +976,4 @@ function WorkspaceUI({
   );
 }
 
-export default WorkspaceUI;
+export default UI_Extension;
