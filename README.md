@@ -4,6 +4,11 @@
 
 This project replaces the [C/C++ Robot Simulator v.130715](https://krumonrobot.blogspot.com/). 
 
+## Quick Start
+1. Download the portable `.zip` from **GitHub Releases**.
+2. Extract the folder.
+3. Run `start.bat`.
+
 ## Architecture
 
 The application is a single-page React robotics IDE and 2D physics simulator that pairs instruction-level ATmega328P emulation (`avr8js`) with rigid-body physics (`matter-js`).
