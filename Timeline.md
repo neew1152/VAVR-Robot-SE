@@ -2576,3 +2576,37 @@ Extracted all React UI presentation components, layout split-resizers, inline ta
 - **Streamlined Controller (`src/App.jsx`):**
   - Removed all JSX layout markup, `@monaco-editor/react`, and `lucide-react` imports from `App.jsx`.
   - Preserved direct DOM ref wiring (`uiRefs`, `sceneRef`, `runtimeLogRef`, `uartConsoleRef`) so 60 FPS Matter.js and AVR8js updates run without React re-render overhead.
+
+
+# 2026-12-25 | alyachan000
+
+### Repository Reorganization & Standard Vite Project Setup
+
+Restructured the repository from loose versioned snapshots and manual copy-paste setup into a standard runnable Vite + Express layout (`git clone` → `npm install` → `npm run build`).
+- **Source Layout:**
+  - Moved active frontend files (`App.jsx`, `WorkspaceUI.jsx`, `main.jsx`, `index.css`) into `src/`.
+  - Moved compiler backend files (`Server.js`, `package.json`, `package-lock.json`) into `server/`, keeping `"type": "commonjs"` isolated from the root Vite ESM config.
+  - Fixed `server/package.json` entry metadata (`"main": "Server.js"` and `"start": "node Server.js"` under `"scripts"`).
+- **Archives & Hygiene:**
+  - Moved legacy `.jsx` snapshots, historical `Releases/`, the `v1.0.8/` backup, and the old guide (`Installation-legacy.md`) into `Archives/` to keep the root clean while preserving easy browser-accessible reference copies.
+  - Added root `package.json`, `package-lock.json`, `vite.config.js`, `index.html`, and `.gitignore` (ignoring `node_modules/`, `dist/`, `build/`, `runtime/`, and local scratch files).
+  - Updated `start.bat` to launch `server/Server.js` instead of `arduino-compiler-server/server.js`.
+- **Verification:** Confirmed clean installs and production bundling (`vite build` → `dist/`), and verified GitHub properly detects the repository stack (`JavaScript 99.8%`, `MIT license`).
+
+### Portable Single-Server Mode (`server/Server.js`)
+
+Updated the local compiler backend so end-user releases run as a single self-contained server without Vite dev mode or global environment setup.
+- **Bundled CLI Auto-Detection:** Added sync `fsSync` alongside promise-based `fs` to detect `runtime/arduino/arduino-cli.exe` when present, falling back to `arduino-cli` in `PATH` during development (`c74084d` fixed passing the `ARDUINO_CLI` variable instead of a literal string).
+- **Static Frontend Serving:** Configured `express.static` to serve `../dist` directly on `http://localhost:8080` alongside `POST /build` and `GET /health` (compatible with Express 5).
+- **Launcher UX:** Added automatic browser launch via `execFile('cmd', ...)` when `PORTABLE=1` on Windows and friendly `EADDRINUSE` error reporting when port `8080` is already occupied.
+
+### Portable Windows Release (`v1.0.8`) & Documentation
+
+Packaged a zero-install offline Windows release under gitignored `build/` and moved distribution off the repository tree onto **GitHub Releases**.
+- **Self-Contained Runtime Bundle:** Packed `dist/`, production-only `server/` dependencies (`--omit=dev`), `Extensions/`, `LICENSE`, standalone `node.exe`, `arduino-cli.exe`, and a pre-installed `arduino:avr` core into `runtime/` with `ARDUINO_DIRECTORIES_*` redirected locally via `%~dp0`.
+- **User Launch & Notices:** Added a portable `start.bat` (zero reliance on `wt.exe`, global Node.js, Arduino CLI, or system `PATH`), `HOW-TO-RUN.txt`, and `THIRD-PARTY-LICENSES.txt` notices for bundled Node.js (MIT) and Arduino CLI (GPL-3.0).
+- **Packaging & Verification:**
+  - Verified clean launch and compilation under a stripped `cmd.exe` `PATH` (`C:\Windows\System32;C:\Windows`).
+  - Switched compression to Windows built-in `tar.exe` for faster, lower-overhead `.zip` packaging (`~206.8 MB`).
+  - Replaced `Installation.md` with clear sections for **Portable Release Users**, **Developer Setup**, and **Maintainer Portable Build Steps**.
+  - Tagged `v1.0.8` at `c74084d` and shipped the portable archive via GitHub Releases (`gh release create`).
