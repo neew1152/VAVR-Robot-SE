@@ -1,4 +1,4 @@
-## Option 2: For Developers (From Source)
+##  Workflow-setup
 
 ### Prerequisites
 - [Node.js](https://nodejs.org/) (v18+ recommended)
@@ -38,7 +38,7 @@ cd server
 node Server.js
 ```
 
-## Option 3: Building a Portable Release `.zip` (For Maintainers)
+## Building a Portable Release `.zip` 
 
 Follow these steps in **PowerShell** from the repository root (`build/` must be in `.gitignore`).
 
