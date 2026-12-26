@@ -5,7 +5,9 @@ const fsSync = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const { fileURLToPath, pathToFileURL } = require('url');
+const { WebSocketServer, WebSocket } = require('ws');
 
 const app = express();
 app.disable('x-powered-by');
@@ -29,6 +31,11 @@ const WORKSPACE_BASE =
 const SKETCH_DIR = path.join(WORKSPACE_BASE, 'sketch');
 const SKETCH_FILE = path.join(SKETCH_DIR, 'sketch.ino');
 const WARMUP_SKETCH = 'void setup() {}\nvoid loop() {}\n';
+
+const LSP_SESSIONS_DIR = path.join(WORKSPACE_BASE, 'lsp-sessions');
+const LSP_CLI_CONFIG = path.join(WORKSPACE_BASE, 'lsp-cli.yaml');
+const VIRTUAL_ROOT_URI = 'file:///workspace/sketch';
+const REPO_LIBRARIES_DIR = path.join(__dirname, '..', 'Libraries');
 
 const BOARD_PATHS = {};
 for (const [key, fqbn] of Object.entries(FQBN_MAP)) {
@@ -78,6 +85,7 @@ function cacheSet(key, value) {
 
 const readyBoards = new Set();
 const activeControllers = new Set();
+const activeLspSessions = new Set();
 let lockTail = Promise.resolve();
 let activeWarmup = null;
 let activeBuilds = 0;
@@ -86,7 +94,7 @@ let shuttingDown = false;
 
 function runExclusive(fn) {
   const run = lockTail.then(fn, fn);
-  lockTail = run.catch(() => {});
+  lockTail = run.catch(() => { });
   return run;
 }
 
@@ -112,8 +120,36 @@ function buildCompileArgs(paths) {
   ];
 }
 
-const PORTABLE_CLI = path.join(__dirname, '..', 'runtime', 'arduino', 'arduino-cli.exe');
-const ARDUINO_CLI = fsSync.existsSync(PORTABLE_CLI) ? PORTABLE_CLI : 'arduino-cli';
+// ==========================================
+// EXECUTABLE RESOLUTION (PORTABLE -> PATH)
+// ==========================================
+
+const EXE = process.platform === 'win32' ? '.exe' : '';
+const PORTABLE_ARDUINO_DIR = path.join(__dirname, '..', 'runtime', 'arduino');
+const PORTABLE_CLI = path.join(PORTABLE_ARDUINO_DIR, 'arduino-cli.exe');
+const ARDUINO_CLI =
+  process.env.ARDUINO_CLI_BIN || (fsSync.existsSync(PORTABLE_CLI) ? PORTABLE_CLI : 'arduino-cli');
+
+function findExecutable(envPath, portableName, commandName) {
+  if (envPath && fsSync.existsSync(envPath)) return envPath;
+
+  const portableCandidate = path.join(PORTABLE_ARDUINO_DIR, `${portableName}${EXE}`);
+  if (fsSync.existsSync(portableCandidate)) return portableCandidate;
+
+  const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const extensions =
+    process.platform === 'win32'
+      ? (process.env.PATHEXT || '.EXE;.CMD;.BAT').split(';').filter(Boolean)
+      : [''];
+
+  for (const dir of pathDirs) {
+    for (const ext of extensions) {
+      const candidate = path.join(dir, `${commandName}${ext}`);
+      if (fsSync.existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
 
 function runArduinoCli(args, { timeout = 60000, signal } = {}) {
   return new Promise((resolve, reject) => {
@@ -163,9 +199,350 @@ function runArduinoCli(args, { timeout = 60000, signal } = {}) {
   });
 }
 
+// ==========================================
+// ARDUINO LSP WEBSOCKET BRIDGE (/lsp)
+// ==========================================
+
+async function ensureLspCliConfig() {
+  let cfg = {};
+  try {
+    const { stdout } = await runArduinoCli(['config', 'dump', '--format', 'json'], {
+      timeout: 10000
+    });
+    const parsed = JSON.parse(stdout);
+    // arduino-cli >= 1.0 wraps output under { config: { ... } }
+    cfg = parsed && typeof parsed.config === 'object' ? parsed.config : parsed || {};
+  } catch (err) {
+    console.warn('[LSP] Could not read arduino-cli config dump:', err.message);
+  }
+
+  const dirs = cfg.directories || {};
+  let builtinLibs = dirs.builtin?.libraries || '';
+  const hasRepoLibs = fsSync.existsSync(REPO_LIBRARIES_DIR);
+  if (hasRepoLibs && (process.env.USE_REPO_LIBRARIES === '1' || !builtinLibs)) {
+    builtinLibs = REPO_LIBRARIES_DIR;
+  }
+
+  // JSON double-quoted strings are valid YAML double-quoted scalars (safe for Windows paths/spaces)
+  const lines = [];
+  if (Array.isArray(cfg.board_manager?.additional_urls) && cfg.board_manager.additional_urls.length > 0) {
+    lines.push('board_manager:');
+    lines.push('  additional_urls:');
+    for (const url of cfg.board_manager.additional_urls) {
+      lines.push(`    - ${JSON.stringify(String(url))}`);
+    }
+  }
+
+  const dirLines = [];
+  if (dirs.data) dirLines.push(`  data: ${JSON.stringify(dirs.data)}`);
+  if (dirs.downloads) dirLines.push(`  downloads: ${JSON.stringify(dirs.downloads)}`);
+  if (process.env.ARDUINO_USER_DIR || dirs.user) {
+    dirLines.push(`  user: ${JSON.stringify(process.env.ARDUINO_USER_DIR || dirs.user)}`);
+  }
+  if (builtinLibs) {
+    dirLines.push('  builtin:');
+    dirLines.push(`    libraries: ${JSON.stringify(builtinLibs)}`);
+  }
+
+  if (dirLines.length > 0) {
+    lines.push('directories:');
+    lines.push(...dirLines);
+  } else {
+    lines.push('directories: {}');
+  }
+
+  await fs.mkdir(WORKSPACE_BASE, { recursive: true });
+  await fs.writeFile(LSP_CLI_CONFIG, lines.join('\n') + '\n', 'utf8');
+  return { configPath: LSP_CLI_CONFIG, builtinLibs };
+}
+
+function writeLspMessage(stream, msg) {
+  if (!stream || stream.destroyed || !stream.writable) return;
+  const body = Buffer.from(JSON.stringify(msg), 'utf8');
+  const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'ascii');
+  stream.write(Buffer.concat([header, body]));
+}
+
+function createLspStdoutParser(onMessage) {
+  let buffer = Buffer.alloc(0);
+  return (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (true) {
+      const headerEnd = buffer.indexOf('\r\n\r\n');
+      if (headerEnd === -1) return;
+      const headerText = buffer.subarray(0, headerEnd).toString('ascii');
+      const match = /Content-Length:\s*(\d+)/i.exec(headerText);
+      if (!match) {
+        buffer = buffer.subarray(headerEnd + 4);
+        continue;
+      }
+      const contentLength = Number(match[1]);
+      const bodyStart = headerEnd + 4;
+      const bodyEnd = bodyStart + contentLength;
+      if (buffer.length < bodyEnd) return;
+      const raw = buffer.subarray(bodyStart, bodyEnd).toString('utf8');
+      buffer = buffer.subarray(bodyEnd);
+      try {
+        onMessage(JSON.parse(raw));
+      } catch (err) {
+        console.warn('[LSP] Failed to parse server JSON:', err.message);
+      }
+    }
+  };
+}
+
+function killProcessTree(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32' && child.pid) {
+    execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => { });
+  } else {
+    child.kill('SIGTERM');
+    const timer = setTimeout(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    }, 2000);
+    timer.unref();
+  }
+}
+
+function createUriRewriter(sessionSketchDir) {
+  const realRootUri = pathToFileURL(sessionSketchDir).href.replace(/\/$/, '');
+  const resolvedRoot = path.resolve(sessionSketchDir);
+  const cmpRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
+  const cmpPrefix = cmpRoot + path.sep;
+
+  const mapStringClientToServer = (str) => {
+    if (str === VIRTUAL_ROOT_URI) return realRootUri;
+    if (str.startsWith(`${VIRTUAL_ROOT_URI}/`)) {
+      return `${realRootUri}${str.slice(VIRTUAL_ROOT_URI.length)}`;
+    }
+    return str;
+  };
+
+  const mapStringServerToClient = (str) => {
+    if (!str.startsWith('file://')) return str;
+    try {
+      const filePath = path.resolve(fileURLToPath(str));
+      const cmpPath = process.platform === 'win32' ? filePath.toLowerCase() : filePath;
+      if (cmpPath === cmpRoot) return VIRTUAL_ROOT_URI;
+      if (cmpPath.startsWith(cmpPrefix)) {
+        const rel = path.relative(resolvedRoot, filePath);
+        return `${VIRTUAL_ROOT_URI}/${rel.split(path.sep).map(encodeURIComponent).join('/')}`;
+      }
+    } catch {
+      // Leave unrecognized URIs untouched
+    }
+    return str;
+  };
+
+  const rewrite = (value, fn) => {
+    if (typeof value === 'string') return fn(value);
+    if (Array.isArray(value)) return value.map((item) => rewrite(item, fn));
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        out[fn(k)] = rewrite(v, fn);
+      }
+      return out;
+    }
+    return value;
+  };
+
+  const safeResolveSketchPath = (realUri) => {
+    if (typeof realUri !== 'string' || !realUri.startsWith('file://')) return null;
+    try {
+      const target = path.resolve(fileURLToPath(realUri));
+      const cmpTarget = process.platform === 'win32' ? target.toLowerCase() : target;
+      if (!cmpTarget.startsWith(cmpPrefix)) return null;
+      return target;
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    toServer: (msg) => rewrite(msg, mapStringClientToServer),
+    toClient: (msg) => rewrite(msg, mapStringServerToClient),
+    safeResolveSketchPath
+  };
+}
+
+function attachLspWebSocketServer(httpServer) {
+  const lspBin = findExecutable(
+    process.env.ARDUINO_LSP_BIN,
+    'arduino-language-server',
+    'arduino-language-server'
+  );
+  const clangdBin = findExecutable(process.env.CLANGD_BIN, 'clangd', 'clangd');
+  const cliBin = findExecutable(process.env.ARDUINO_CLI_BIN, 'arduino-cli', 'arduino-cli');
+
+  if (!lspBin || !clangdBin || !cliBin) {
+    console.warn('[LSP] Disabled — missing binary:', {
+      'arduino-language-server': lspBin || 'NOT FOUND',
+      clangd: clangdBin || 'NOT FOUND',
+      'arduino-cli': cliBin || 'NOT FOUND'
+    });
+    console.warn(
+      `[LSP] Place arduino-language-server${EXE} and clangd${EXE} in ${PORTABLE_ARDUINO_DIR} or add them to PATH.`
+    );
+  } else {
+    console.log(`[LSP] WebSocket endpoint ready at ws://localhost:${PORT}/lsp`);
+  }
+
+  const wss = new WebSocketServer({ server: httpServer, path: '/lsp' });
+  wss.on('error', (err) => {
+    if (err.code !== 'EADDRINUSE') {
+      console.warn('[LSP] WebSocket server error:', err.message);
+    }
+  });
+
+  wss.on('connection', (ws) => {
+    if (!lspBin || !clangdBin || !cliBin) {
+      ws.close(1011, 'Missing arduino-language-server, clangd, or arduino-cli');
+      return;
+    }
+
+    const sessionId = crypto.randomUUID();
+    const sessionDir = path.join(LSP_SESSIONS_DIR, sessionId);
+    const sessionSketchDir = path.join(sessionDir, 'main');
+    const rewriter = createUriRewriter(sessionSketchDir);
+
+    let child = null;
+    let closed = false;
+    let msgQueue = Promise.resolve();
+
+    const cleanup = () => {
+      if (closed) return;
+      closed = true;
+      activeLspSessions.delete(cleanup);
+      if (child) killProcessTree(child);
+      if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+        ws.close();
+      }
+      setTimeout(() => {
+        fs.rm(sessionDir, { recursive: true, force: true }).catch(() => { });
+      }, 400).unref();
+    };
+    activeLspSessions.add(cleanup);
+
+    const readyPromise = (async () => {
+      await fs.mkdir(sessionSketchDir, { recursive: true });
+      await fs.writeFile(path.join(sessionSketchDir, 'main.ino'), WARMUP_SKETCH, 'utf8');
+      const { configPath, builtinLibs } = await ensureLspCliConfig();
+
+      if (closed) return;
+      if (builtinLibs) {
+        console.log(`[LSP:${sessionId.slice(0, 8)}] Using builtin.libraries: ${builtinLibs}`);
+      }
+
+      const fqbn = FQBN_MAP[DEFAULT_BOARD];
+      child = spawn(
+        lspBin,
+        ['-clangd', clangdBin, '-cli', cliBin, '-cli-config', configPath, '-fqbn', fqbn],
+        {
+          cwd: sessionSketchDir,
+          env: ARDUINO_ENV,
+          stdio: ['pipe', 'pipe', 'pipe'],
+          windowsHide: true
+        }
+      );
+
+      child.stdin.on('error', () => { });
+
+      const parseStdout = createLspStdoutParser((serverMsg) => {
+        if (closed) return;
+
+        // Reply directly to server-initiated requests the browser client does not implement
+        if (serverMsg.id !== undefined && serverMsg.method) {
+          const result = serverMsg.method === 'workspace/configuration' ? [] : null;
+          writeLspMessage(child.stdin, { jsonrpc: '2.0', id: serverMsg.id, result });
+          return;
+        }
+
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(rewriter.toClient(serverMsg)));
+        }
+      });
+
+      child.stdout.on('data', parseStdout);
+      child.stderr.on('data', (chunk) => {
+        if (process.env.LSP_DEBUG === '1') {
+          process.stderr.write(`[LSP:${sessionId.slice(0, 8)}] ${chunk}`);
+        }
+      });
+
+      child.on('error', (err) => {
+        console.warn(`[LSP:${sessionId.slice(0, 8)}] Spawn error:`, err.message);
+        cleanup();
+      });
+
+      child.on('exit', (code, signal) => {
+        if (!closed) {
+          console.warn(`[LSP:${sessionId.slice(0, 8)}] Exited (code=${code}, signal=${signal})`);
+          cleanup();
+        }
+      });
+    })().catch((err) => {
+      console.warn(`[LSP:${sessionId.slice(0, 8)}] Init failed:`, err.message);
+      cleanup();
+    });
+
+    ws.on('message', (data) => {
+      msgQueue = msgQueue
+        .then(async () => {
+          await readyPromise;
+          if (closed || !child) return;
+
+          let parsed;
+          try {
+            parsed = JSON.parse(data.toString('utf8'));
+          } catch {
+            return;
+          }
+
+          const mapped = rewriter.toServer(parsed);
+          const method = mapped.method;
+          const docUri = mapped.params?.textDocument?.uri;
+          const diskPath = rewriter.safeResolveSketchPath(docUri);
+
+          if (diskPath) {
+            if (method === 'textDocument/didOpen' && typeof mapped.params.textDocument.text === 'string') {
+              await fs.mkdir(path.dirname(diskPath), { recursive: true });
+              await fs.writeFile(diskPath, mapped.params.textDocument.text, 'utf8');
+            } else if (method === 'textDocument/didChange' && Array.isArray(mapped.params.contentChanges)) {
+              const lastChange = mapped.params.contentChanges[mapped.params.contentChanges.length - 1];
+              if (typeof lastChange?.text === 'string') {
+                await fs.mkdir(path.dirname(diskPath), { recursive: true });
+                await fs.writeFile(diskPath, lastChange.text, 'utf8');
+              }
+            } else if (method === 'textDocument/didClose') {
+              // Keep main.ino on disk so arduino-cli still recognizes the sketch folder
+              if (path.basename(diskPath).toLowerCase() !== 'main.ino') {
+                await fs.rm(diskPath, { force: true }).catch(() => { });
+              }
+            }
+          }
+
+          writeLspMessage(child.stdin, mapped);
+        })
+        .catch((err) => {
+          console.warn(`[LSP:${sessionId.slice(0, 8)}] Message error:`, err.message);
+        });
+    });
+
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  });
+
+  return wss;
+}
+
+// ==========================================
+// COMPILER ROUTES (UNCHANGED)
+// ==========================================
+
 async function resetBuildDir(boardKey) {
   const { buildDir } = BOARD_PATHS[boardKey];
-  await fs.rm(buildDir, { recursive: true, force: true }).catch(() => {});
+  await fs.rm(buildDir, { recursive: true, force: true }).catch(() => { });
   await fs.mkdir(buildDir, { recursive: true }).catch(() => {
     readyBoards.delete(boardKey);
   });
@@ -394,16 +771,19 @@ const PORT = Number(process.env.PORT) || 8080;
 
 async function init() {
   await fs.mkdir(SKETCH_DIR, { recursive: true });
+  await fs.mkdir(LSP_SESSIONS_DIR, { recursive: true });
   await ensureBoardDirs(DEFAULT_BOARD);
   await runArduinoCli(['version'], { timeout: 10000 });
 
   const server = app.listen(PORT, () => {
     console.log(`Arduino Compiler Server on http://localhost:${PORT}`);
     if (process.env.PORTABLE === '1' && process.platform === 'win32') {
-      execFile('cmd', ['/c', 'start', '', `http://localhost:${PORT}`], { windowsHide: true }, () => {});
+      execFile('cmd', ['/c', 'start', '', `http://localhost:${PORT}`], { windowsHide: true }, () => { });
     }
     warmUpDefaultBoard().catch(err => console.warn('Warmup error:', err));
   });
+
+  const wss = attachLspWebSocketServer(server);
 
   server.on('error', err => {
     if (err.code === 'EADDRINUSE') {
@@ -418,6 +798,10 @@ async function init() {
     for (const controller of activeControllers) {
       controller.abort();
     }
+    for (const cleanupLsp of activeLspSessions) {
+      cleanupLsp();
+    }
+    wss.close();
     server.closeIdleConnections?.();
     server.close(() => process.exit(0));
   };
