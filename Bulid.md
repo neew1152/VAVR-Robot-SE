@@ -72,7 +72,7 @@ New-Item -ItemType Directory -Force `
 
 # Copy app files and install production-only server dependencies
 Copy-Item -Recurse -Force "dist" "$OUT\dist"
-Copy-Item -Recurse -Force "Extensions" "$OUT\Extensions"
+Copy-Item -Recurse -Force "Libraries" "$OUT\Libraries"
 Copy-Item -Force "LICENSE" "$OUT\LICENSE"
 Copy-Item -Force "server\Server.js", "server\package.json", "server\package-lock.json" "$OUT\server\"
 npm.cmd --prefix "$OUT\server" install --omit=dev
